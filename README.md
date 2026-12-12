@@ -74,7 +74,7 @@ This repo contains:
 
 **AppRole** is the auth method used by all apps. Each app has a `role_id` (public, like a username) and a `secret_id` (private, like a password). The app exchanges these for a short-lived token, then uses that token to read its secrets.
 
-**GitHub Actions self-hosted runner** (provided by [infra-runner](https://github.com/uye-ltd/infra-runner)) runs directly on the server. It connects *outbound* to GitHub to receive jobs — no SSH port needs to be open, no SSH keys are stored in GitHub. When you push to `main`, CI builds and signs the `vault-unseal` image on GHCR. The root-owned `uye-deploy` executor on the server independently verifies the signed image, restarts `vault-unseal`, and applies root-owned policy snapshots. CI has no deploy credential.
+**GitHub-hosted Actions runners** build the image; no SSH port needs to be open and no SSH keys are stored in GitHub. When you push to `main`, CI builds and signs the `vault-unseal` image on GHCR. The root-owned `uye-deploy` executor on the server independently verifies the signed image, restarts `vault-unseal`, and applies root-owned policy snapshots. CI has no deploy credential.
 
 ---
 
@@ -702,29 +702,6 @@ For host apps: confirm Vault is running and listening:
 
 ```bash
 curl http://127.0.0.1:8200/v1/sys/health
-```
-
-### CI build fails with "open /proc/.../setgroups: permission denied"
-
-This is a buildah user-namespace setup failure caused by the infra-runner AppArmor profile being out of sync with the server. The profile must grant `sys_ptrace`, `sys_admin`, and `userns`, and include a `ptrace (read, trace, readby, tracedby) peer=infra-runner,` rule.
-
-Diagnose on the server:
-
-```bash
-# Check that the profile is loaded and enforcing:
-aa-status | grep infra-runner
-# Expected: infra-runner (enforce)
-
-# If missing or in complain mode, reload it:
-sudo bash ~/infra-runner/scripts/setup-apparmor.sh
-```
-
-If the profile is enforcing but builds still fail, verify the runner container has the required capabilities:
-
-```bash
-# Inside a runner container (docker exec runner-job-<id> bash):
-grep -E '^Cap(Eff|Bnd)' /proc/self/status
-# CapEff must include bits for SYS_PTRACE (bit 19) and SYS_ADMIN (bit 21)
 ```
 
 ### CI "Install Vault" step fails with "Unable to locate package vault=..."
